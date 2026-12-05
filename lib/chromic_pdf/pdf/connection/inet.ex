@@ -12,9 +12,9 @@ if Code.ensure_loaded?(WebSockex) do
 
       use WebSockex
 
-      @spec start_link(binary()) :: GenServer.on_start()
-      def start_link(websocket_debugger_url) do
-        WebSockex.start_link(websocket_debugger_url, __MODULE__, %{parent_pid: self()})
+      @spec start_link(binary(), keyword()) :: GenServer.on_start()
+      def start_link(websocket_debugger_url, opts \\ []) do
+        WebSockex.start_link(websocket_debugger_url, __MODULE__, %{parent_pid: self()}, opts)
       end
 
       @impl WebSockex
@@ -32,12 +32,7 @@ if Code.ensure_loaded?(WebSockex) do
 
     @impl ChromicPDF.Connection
     def handle_init(opts) do
-      {:ok, ws_pid} =
-        opts
-        |> Keyword.fetch!(:chrome_address)
-        |> websocket_debugger_url()
-        |> Websocket.start_link()
-
+      {:ok, ws_pid} = connect(Keyword.fetch!(opts, :chrome_address))
       {:ok, %{ws_pid: ws_pid}}
     end
 
@@ -51,6 +46,40 @@ if Code.ensure_loaded?(WebSockex) do
       send_msg_to_channel(msg, state)
 
       {:noreply, state}
+    end
+
+    defp connect(address) when is_function(address, 0), do: connect(address.())
+
+    defp connect(address) when is_binary(address) do
+      with %URI{scheme: scheme, host: host, userinfo: nil, fragment: nil} <-
+             URI.parse(address),
+           true <- scheme in ["ws", "wss"] and is_binary(host) and host != "",
+           {:ok, pid} <- Websocket.start_link(address, tls_options(scheme)) do
+        {:ok, pid}
+      else
+        _ ->
+          raise ConnectionLostError, "failed to connect using the configured Chrome WebSocket URL"
+      end
+    end
+
+    defp connect({host, port}) do
+      {host, port}
+      |> websocket_debugger_url()
+      |> Websocket.start_link()
+    end
+
+    defp tls_options("ws"), do: []
+
+    defp tls_options("wss") do
+      [
+        ssl_options: [
+          verify: :verify_peer,
+          cacerts: :public_key.cacerts_get(),
+          customize_hostname_check: [
+            match_fun: :public_key.pkix_verify_hostname_match_fun(:https)
+          ]
+        ]
+      ]
     end
 
     defp websocket_debugger_url({host, port}) do

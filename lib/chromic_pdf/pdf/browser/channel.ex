@@ -53,6 +53,7 @@ defmodule ChromicPDF.Browser.Channel do
     {:ok,
      %{
        conn_pid: conn_pid,
+       close_browser_on_shutdown: not is_function(config[:chrome_address], 0),
        waitlist: [],
        next_call_id: 1
      }}
@@ -90,7 +91,11 @@ defmodule ChromicPDF.Browser.Channel do
   end
 
   @impl GenServer
-  def terminate(:shutdown, %{conn_pid: conn_pid, next_call_id: next_call_id})
+  def terminate(:shutdown, %{
+        conn_pid: conn_pid,
+        next_call_id: next_call_id,
+        close_browser_on_shutdown: true
+      })
       when is_pid(conn_pid) do
     # Graceful shutdown: Dispatch the Browser.close call to Chrome which will cause it to detach
     # all debugging sessions and close the port.

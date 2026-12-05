@@ -38,7 +38,7 @@ defmodule ChromicPDF.Supervisor do
   def child_spec(config) do
     %{
       id: Keyword.fetch!(config, :name),
-      start: {__MODULE__, :start_link, [config]},
+      start: {__MODULE__, :start_link, [hide_chrome_address(config)]},
       type: :supervisor
     }
   end
@@ -46,6 +46,7 @@ defmodule ChromicPDF.Supervisor do
   @doc false
   @spec start_link([ChromicPDF.global_option()]) :: Supervisor.on_start()
   def start_link(config) do
+    config = hide_chrome_address(config)
     name = Keyword.fetch!(config, :name)
 
     children = [
@@ -58,6 +59,15 @@ defmodule ChromicPDF.Supervisor do
     ]
 
     Supervisor.start_link(children, strategy: :one_for_one, name: name)
+  end
+
+  # Supervisor reports inspect child start arguments on failure.
+  @doc false
+  def hide_chrome_address(config) do
+    case config[:chrome_address] do
+      address when is_binary(address) -> Keyword.put(config, :chrome_address, fn -> address end)
+      _ -> config
+    end
   end
 
   @doc """
@@ -239,7 +249,8 @@ defmodule ChromicPDF.Supervisor do
       @typedoc """
       These options apply to remote Chrome instances only.
       """
-      @type inet_chrome_option :: {:chrome_address, {host :: binary(), port :: non_neg_integer()}}
+      @type inet_chrome_option ::
+              {:chrome_address, {host :: binary(), port :: non_neg_integer()} | binary()}
 
       @type deprecated_max_session_uses_option :: {:max_session_uses, non_neg_integer()}
 
@@ -263,7 +274,7 @@ defmodule ChromicPDF.Supervisor do
 
         %{
           id: id,
-          start: {__MODULE__, :start_link, [config]},
+          start: {__MODULE__, :start_link, [ChromicPDF.Supervisor.hide_chrome_address(config)]},
           type: :supervisor
         }
       end

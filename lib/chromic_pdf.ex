@@ -337,6 +337,21 @@ defmodule ChromicPDF do
         [chrome_address: {"localhost", 9222}]
       end
 
+  You can also supply the complete browser-level WebSocket URL to skip HTTP discovery.
+  Use the address provided by your browser service, including its path and query
+  parameters. For an example of obtaining an authenticated browser-level endpoint, see
+  the [Cloudbrowser connection guide](https://cloudbrowser.tv/docs/connections).
+
+      defp chromic_pdf_opts do
+        [chrome_address: System.fetch_env!("CHROME_CDP_URL")]
+      end
+
+  Use `wss://` over a network and keep credential-bearing URLs out of source code and
+  logs. Direct `wss://` connections use the system trust store and require Erlang/OTP 25
+  or newer. A loopback Chrome can also be reached with a `ws://` URL. When ChromicPDF
+  shuts down, a directly configured WebSocket connection is disconnected and the remote
+  browser remains managed by its provider.
+
   To communicate with Chrome through its the websocket interface, ChromicPDF has an optional dependency on the [websockex](https://github.com/Azolo/websockex/) package, which you need to explicitly add to your `mix.exs`:
 
       def deps do
