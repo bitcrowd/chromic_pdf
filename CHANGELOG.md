@@ -1,3 +1,18 @@
+## [Unreleased]
+
+### Added
+
+- Support direct browser-level WebSocket URLs with `:remote_chrome`, including verified TLS by default for secure WebSocket connections.
+
+### Changed
+
+- Remote Chrome instances remain running when ChromicPDF shuts down.
+- Require Elixir 1.14 and Erlang/OTP 25 for the new TLS defaults.
+
+### Deprecated
+
+- Replace `:chrome_address` with `:remote_chrome`.
+
 ## [1.17.2] - 2026-10-12
 
 ### Fixed

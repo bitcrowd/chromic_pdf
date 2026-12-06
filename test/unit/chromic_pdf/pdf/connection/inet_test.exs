@@ -4,6 +4,7 @@ defmodule ChromicPDF.Connection.InetTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog
   alias ChromicPDF.Connection
+  alias ChromicPDF.Connection.RemoteChrome
 
   test "direct URLs preserve the WebSocket path and query without HTTP discovery" do
     {:ok, listener} =
@@ -26,6 +27,8 @@ defmodule ChromicPDF.Connection.InetTest do
           end)
           |> Enum.take_while(&(&1 != "\r\n"))
 
+        send(caller, {:headers, headers})
+
         [_, key] = Enum.find_value(headers, &Regex.run(~r/^Sec-WebSocket-Key: (.+?)\r\n$/i, &1))
 
         accept =
@@ -47,25 +50,45 @@ defmodule ChromicPDF.Connection.InetTest do
       end)
 
     assert {:ok, connection} =
-             Connection.start_link(chrome_address: "ws://127.0.0.1:#{port}#{request_target}")
+             Connection.start_link(
+               remote_chrome: %{
+                 url: "ws://127.0.0.1:#{port}#{request_target}",
+                 opts: [extra_headers: [{"X-Fixture", "forwarded"}]]
+               }
+             )
 
     assert_received {:request, "GET " <> request_line}
     assert request_line == request_target <> " HTTP/1.1\r\n"
+    assert_received {:headers, headers}
+    assert "X-Fixture: forwarded\r\n" in headers
     GenServer.stop(connection)
     send(server.pid, :finish)
     Task.await(server)
   end
 
+  test "deprecated address tuple is normalized once and warns" do
+    assert capture_log(fn ->
+             assert [
+                      remote_chrome: %RemoteChrome{url: {"localhost", 9222}, legacy: true}
+                    ] = RemoteChrome.normalize(chrome_address: {"localhost", 9222})
+           end) =~ ":chrome_address is deprecated"
+  end
+
   test "startup reports do not include the configured WebSocket URL" do
     token = "sensitive-fixture-token"
     address = "https://example.test/devtools/browser/test?token=" <> token
-    child = ChromicPDF.child_spec(chrome_address: address)
+
+    child =
+      ChromicPDF.child_spec(
+        remote_chrome: %{url: address, opts: [extra_headers: [{"Authorization", token}]]}
+      )
+
     refute inspect(child) =~ token
 
     log =
       capture_log(fn ->
         Process.flag(:trap_exit, true)
-        assert {:error, reason} = ChromicPDF.start_link(chrome_address: address)
+        assert {:error, reason} = ChromicPDF.start_link(remote_chrome: %{url: address})
 
         message = inspect(reason)
         assert message =~ "failed to connect using the configured Chrome WebSocket URL"

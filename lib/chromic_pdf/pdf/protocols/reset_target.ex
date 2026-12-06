@@ -4,13 +4,9 @@ defmodule ChromicPDF.ResetTarget do
   @moduledoc false
 
   import ChromicPDF.ProtocolMacros
-  import ChromicPDF.Utils, only: [priv_asset: 1]
+  @blank_url "data:text/html,%3C!doctype%20html%3E"
 
-  # A directly connected browser cannot read ChromicPDF's local assets.
-  defp blank_url(%{chrome_address: address}) when is_function(address, 0),
-    do: %{"url" => "data:text/html,%3C!doctype%20html%3E"}
-
-  defp blank_url(_state), do: %{"url" => "file://#{priv_asset("blank.html")}"}
+  def blank_url, do: @blank_url
 
   steps do
     call(:reset_history, "Page.resetNavigationHistory", [], %{})
@@ -21,7 +17,7 @@ defmodule ChromicPDF.ResetTarget do
       await_response(:cleared, [])
     end
 
-    call(:blank, "Page.navigate", &blank_url/1, %{})
+    call(:blank, "Page.navigate", [], %{"url" => @blank_url})
     await_response(:blanked, ["frameId"])
     await_notification(:fsl_after_blank, "Page.frameStoppedLoading", ["frameId"], [])
   end

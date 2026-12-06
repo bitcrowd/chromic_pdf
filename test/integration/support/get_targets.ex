@@ -16,7 +16,7 @@ defmodule ChromicPDF.GetTargets do
     {:ok, target_infos} = ChromicPDF.run_protocol(__MODULE__, skip_session_use_count: true)
 
     for %{"targetId" => target_id, "url" => url} <- target_infos,
-        String.ends_with?(url, "priv/blank.html"),
+        url == ChromicPDF.ResetTarget.blank_url(),
         do: target_id
   end
 end

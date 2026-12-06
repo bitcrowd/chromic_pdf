@@ -17,7 +17,7 @@ defmodule ChromicPDF.InetConnectionTest do
       start_supervised!({TestInetChrome, port: port})
       Process.sleep(@chrome_spawn_wait_time)
 
-      start_supervised!({ChromicPDF, chrome_address: {"localhost", port}})
+      start_supervised!({ChromicPDF, remote_chrome: %{url: {"localhost", port}}})
 
       :ok
     end
@@ -25,7 +25,7 @@ defmodule ChromicPDF.InetConnectionTest do
     # Test exists to demonstrate that we start the correct GenServer and really do not launch
     # another external Chrome (= and hence the rest of these tests work properly).
     @tag port: 29222
-    test ":chrome_address: option spawns the Inet connection process" do
+    test ":remote_chrome option spawns the Inet connection process" do
       browser_pid = find_supervisor_child(ChromicPDF, ChromicPDF.Browser)
       assert is_pid(browser_pid)
 
@@ -37,6 +37,15 @@ defmodule ChromicPDF.InetConnectionTest do
 
       {:dictionary, dict} = Process.info(connection_pid, :dictionary)
       assert Keyword.fetch!(dict, :"$initial_call") == {ChromicPDF.Connection.Inet, :init, 1}
+    end
+
+    @tag port: 29226
+    test "remote Chrome remains running after ChromicPDF stops", %{port: port} do
+      stop_supervised!(ChromicPDF)
+      url = ~c"http://localhost:#{port}/json/version"
+
+      assert {:ok, {{_, 200, _}, _, body}} = :httpc.request(url)
+      assert %{"webSocketDebuggerUrl" => _} = Jason.decode!(body)
     end
 
     @tag pdftotext: true, port: 29223

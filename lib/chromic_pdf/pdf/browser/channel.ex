@@ -7,6 +7,7 @@ defmodule ChromicPDF.Browser.Channel do
   require Logger
   alias ChromicPDF.Browser.ExecutionError
   alias ChromicPDF.{Connection, Protocol}
+  alias ChromicPDF.Connection.RemoteChrome
   alias ChromicPDF.JsonRPC
 
   # ------------- API ----------------
@@ -48,12 +49,14 @@ defmodule ChromicPDF.Browser.Channel do
   def init(config) do
     Process.flag(:trap_exit, true)
 
+    config = RemoteChrome.normalize(config)
     {:ok, conn_pid} = Connection.start_link(config)
 
     {:ok,
      %{
        conn_pid: conn_pid,
-       close_browser_on_shutdown: not is_function(config[:chrome_address], 0),
+       close_browser_on_shutdown:
+         Keyword.get(config, :close_browser_on_shutdown, is_nil(config[:remote_chrome])),
        waitlist: [],
        next_call_id: 1
      }}
