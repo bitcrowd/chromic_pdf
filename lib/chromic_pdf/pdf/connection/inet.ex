@@ -5,16 +5,16 @@ if Code.ensure_loaded?(WebSockex) do
     @moduledoc false
 
     use ChromicPDF.Connection
-    alias ChromicPDF.Connection.ConnectionLostError
+    alias ChromicPDF.Connection.{ConnectionLostError, RemoteChrome}
 
     defmodule Websocket do
       @moduledoc false
 
       use WebSockex
 
-      @spec start_link(binary()) :: GenServer.on_start()
-      def start_link(websocket_debugger_url) do
-        WebSockex.start_link(websocket_debugger_url, __MODULE__, %{parent_pid: self()})
+      @spec start_link(binary(), keyword()) :: GenServer.on_start()
+      def start_link(websocket_debugger_url, opts) do
+        WebSockex.start_link(websocket_debugger_url, __MODULE__, %{parent_pid: self()}, opts)
       end
 
       @impl WebSockex
@@ -32,12 +32,7 @@ if Code.ensure_loaded?(WebSockex) do
 
     @impl ChromicPDF.Connection
     def handle_init(opts) do
-      {:ok, ws_pid} =
-        opts
-        |> Keyword.fetch!(:chrome_address)
-        |> websocket_debugger_url()
-        |> Websocket.start_link()
-
+      {:ok, ws_pid} = connect(Keyword.fetch!(opts, :remote_chrome))
       {:ok, %{ws_pid: ws_pid}}
     end
 
@@ -51,6 +46,50 @@ if Code.ensure_loaded?(WebSockex) do
       send_msg_to_channel(msg, state)
 
       {:noreply, state}
+    end
+
+    defp connect(%RemoteChrome{url: {host, port}} = remote) do
+      url = websocket_debugger_url({host, port})
+      connect(%{remote | url: url})
+    end
+
+    defp connect(%RemoteChrome{url: address, opts: opts, legacy: legacy})
+         when is_binary(address) do
+      with %URI{scheme: scheme, host: host, userinfo: nil, fragment: nil} <-
+             URI.parse(address),
+           true <- scheme in ["ws", "wss"] and is_binary(host) and host != "",
+           {:ok, pid} <-
+             Websocket.start_link(address, connection_options(scheme, legacy, opts)) do
+        {:ok, pid}
+      else
+        _ ->
+          raise ConnectionLostError, "failed to connect using the configured Chrome WebSocket URL"
+      end
+    end
+
+    defp connection_options(scheme, legacy, opts) do
+      Keyword.merge(tls_options(scheme, legacy), opts, fn
+        :ssl_options, default, custom -> Keyword.merge(default, custom)
+        _key, _default, custom -> custom
+      end)
+    end
+
+    # Preserve the pre-existing WebSockex defaults for the deprecated address option only.
+    defp tls_options(_scheme, true), do: []
+    defp tls_options("ws", false), do: []
+
+    # WebSockex 0.5.2+ uses secure TLS defaults; remove this compatibility code when
+    # ChromicPDF requires that version or newer.
+    defp tls_options("wss", false) do
+      [
+        ssl_options: [
+          verify: :verify_peer,
+          cacerts: :public_key.cacerts_get(),
+          customize_hostname_check: [
+            match_fun: :public_key.pkix_verify_hostname_match_fun(:https)
+          ]
+        ]
+      ]
     end
 
     defp websocket_debugger_url({host, port}) do

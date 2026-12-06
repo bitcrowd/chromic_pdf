@@ -331,11 +331,28 @@ defmodule ChromicPDF do
 
   See the [`ChromicPDF.ChromeRunner`](https://github.com/bitcrowd/chromic_pdf/blob/main/lib/chromic_pdf/pdf/chrome_runner.ex) module for a list of command line arguments that may improve your headless Chrome experience.
 
-  To enable remote connections to Chrome, you need to specify the hostname and port of the running Chrome instance using the `:chrome_address` option. Setting this option will disable the command line-related options discussed above.
+  To enable remote connections to Chrome, you need to specify the hostname and port of the running Chrome instance using the `:remote_chrome` option. Setting this option will disable the command line-related options discussed above.
 
       defp chromic_pdf_opts do
-        [chrome_address: {"localhost", 9222}]
+        [remote_chrome: %{url: {"localhost", 9222}}]
       end
+
+  You can also supply the complete browser-level WebSocket URL to skip HTTP discovery.
+  Use the address provided by your browser service, including its path and query
+  parameters. For an example of obtaining an authenticated browser-level endpoint, see
+  the [Cloudbrowser connection guide](https://cloudbrowser.tv/docs/connections).
+
+      defp chromic_pdf_opts do
+        [remote_chrome: %{url: System.fetch_env!("CHROME_CDP_URL")}]
+      end
+
+  Use `wss://` over a network and keep credential-bearing URLs out of source code and
+  logs. By default, `wss://` connections via `:remote_chrome` verify the server using the
+  system trust store (Erlang/OTP 25 or newer). The optional `:opts` key passes WebSockex
+  options to the connection, e.g. a deployment-specific trust store. A loopback Chrome
+  can also be reached with a `ws://` URL. When ChromicPDF shuts down, the remote browser
+  remains managed by its owner. The former `:chrome_address` option is deprecated;
+  migrate to `remote_chrome: %{url: {host, port}}`.
 
   To communicate with Chrome through its the websocket interface, ChromicPDF has an optional dependency on the [websockex](https://github.com/Azolo/websockex/) package, which you need to explicitly add to your `mix.exs`:
 

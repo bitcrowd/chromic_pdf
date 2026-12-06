@@ -28,6 +28,7 @@ defmodule ChromicPDF.Supervisor do
 
   import ChromicPDF.Utils, only: [find_supervisor_child: 2, find_supervisor_child!: 2]
   alias ChromicPDF.{Browser, GhostscriptPool}
+  alias ChromicPDF.Connection.RemoteChrome
 
   @type services :: %{
           browser: pid(),
@@ -38,7 +39,7 @@ defmodule ChromicPDF.Supervisor do
   def child_spec(config) do
     %{
       id: Keyword.fetch!(config, :name),
-      start: {__MODULE__, :start_link, [config]},
+      start: {__MODULE__, :start_link, [RemoteChrome.wrap(config)]},
       type: :supervisor
     }
   end
@@ -46,6 +47,7 @@ defmodule ChromicPDF.Supervisor do
   @doc false
   @spec start_link([ChromicPDF.global_option()]) :: Supervisor.on_start()
   def start_link(config) do
+    config = RemoteChrome.normalize(config)
     name = Keyword.fetch!(config, :name)
 
     children = [
@@ -135,6 +137,7 @@ defmodule ChromicPDF.Supervisor do
     quote do
       import ChromicPDF.Supervisor, only: [with_services: 2]
       alias ChromicPDF.API
+      alias ChromicPDF.Connection.RemoteChrome
 
       @type url :: binary()
       @type path :: binary()
@@ -236,10 +239,16 @@ defmodule ChromicPDF.Supervisor do
               | {:chrome_args, binary() | extended_chrome_args()}
               | {:chrome_executable, binary()}
 
-      @typedoc """
-      These options apply to remote Chrome instances only.
-      """
-      @type inet_chrome_option :: {:chrome_address, {host :: binary(), port :: non_neg_integer()}}
+      @typedoc deprecated: "Use remote_chrome_option/0"
+      @type inet_chrome_option ::
+              {:chrome_address, {host :: binary(), port :: non_neg_integer()}}
+
+      @type remote_chrome_option ::
+              {:remote_chrome,
+               %{
+                 required(:url) => binary() | {host :: binary(), port :: non_neg_integer()},
+                 optional(:opts) => WebSockex.options()
+               }}
 
       @type deprecated_max_session_uses_option :: {:max_session_uses, non_neg_integer()}
 
@@ -252,6 +261,7 @@ defmodule ChromicPDF.Supervisor do
               | {:ghostscript_pool, [ghostscript_pool_option()]}
               | local_chrome_option()
               | inet_chrome_option()
+              | remote_chrome_option()
               | deprecated_max_session_uses_option()
 
       @doc """
@@ -263,7 +273,7 @@ defmodule ChromicPDF.Supervisor do
 
         %{
           id: id,
-          start: {__MODULE__, :start_link, [config]},
+          start: {__MODULE__, :start_link, [RemoteChrome.wrap(config)]},
           type: :supervisor
         }
       end
