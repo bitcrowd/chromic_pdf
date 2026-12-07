@@ -13,7 +13,7 @@ defmodule ChromicPDF.Connection do
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
-    if Keyword.has_key?(opts, :chrome_address) do
+    if Keyword.has_key?(opts, :remote_chrome) or Keyword.has_key?(opts, :chrome_address) do
       start_inet(opts)
     else
       ChromicPDF.Connection.Local.start_link(opts)
@@ -25,7 +25,7 @@ defmodule ChromicPDF.Connection do
   else
     defp start_inet(_opts) do
       raise("""
-      `:chrome_address` flag given but websockex is not present.
+      `:remote_chrome` or `:chrome_address` flag given but websockex is not present.
 
       Please add :websockex to your application's list of dependencies. Afterwards, please
       recompile ChromicPDF.

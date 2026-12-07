@@ -46,6 +46,10 @@ defmodule ChromicPDF.Supervisor do
   @doc false
   @spec start_link([ChromicPDF.global_option()]) :: Supervisor.on_start()
   def start_link(config) do
+    if Keyword.has_key?(config, :chrome_address) do
+      IO.warn("[ChromicPDF] :chrome_address is deprecated; use :remote_chrome instead")
+    end
+
     name = Keyword.fetch!(config, :name)
 
     children = [
@@ -236,10 +240,16 @@ defmodule ChromicPDF.Supervisor do
               | {:chrome_args, binary() | extended_chrome_args()}
               | {:chrome_executable, binary()}
 
-      @typedoc """
-      These options apply to remote Chrome instances only.
-      """
-      @type inet_chrome_option :: {:chrome_address, {host :: binary(), port :: non_neg_integer()}}
+      @typedoc deprecated: "Use remote_chrome_option/0"
+      @type inet_chrome_option ::
+              {:chrome_address, {host :: binary(), port :: non_neg_integer()}}
+
+      @type remote_chrome_option ::
+              {:remote_chrome,
+               %{
+                 required(:url) => binary() | {host :: binary(), port :: non_neg_integer()},
+                 optional(:opts) => WebSockex.options()
+               }}
 
       @type deprecated_max_session_uses_option :: {:max_session_uses, non_neg_integer()}
 
@@ -252,6 +262,7 @@ defmodule ChromicPDF.Supervisor do
               | {:ghostscript_pool, [ghostscript_pool_option()]}
               | local_chrome_option()
               | inet_chrome_option()
+              | remote_chrome_option()
               | deprecated_max_session_uses_option()
 
       @doc """
