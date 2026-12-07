@@ -3,6 +3,7 @@
 # credo:disable-for-this-file Credo.Check.Readability.LargeNumbers
 defmodule ChromicPDF.InetConnectionTest do
   use ChromicPDF.Case, async: false
+  import ExUnit.CaptureIO
   import ChromicPDF.TestAPI
   import ChromicPDF.Utils, only: [find_supervisor_child: 2]
   alias ChromicPDF.{TestDockerChrome, TestInetChrome, TestServer}
@@ -81,6 +82,23 @@ defmodule ChromicPDF.InetConnectionTest do
         assert String.contains?(text, "Hello ChromicPDF!")
       end)
     end
+  end
+
+  @tag port: 29227
+  test "deprecated chrome_address still connects, warns and leaves Chrome running", %{port: port} do
+    start_supervised!({TestInetChrome, port: port})
+    Process.sleep(@chrome_spawn_wait_time)
+
+    warning =
+      capture_io(:stderr, fn ->
+        start_supervised!({ChromicPDF, chrome_address: {"localhost", port}})
+      end)
+
+    assert warning =~ ":chrome_address is deprecated"
+    browser_pid = find_supervisor_child(ChromicPDF, ChromicPDF.Browser)
+    assert is_pid(browser_pid)
+    stop_supervised!(ChromicPDF)
+    assert {:ok, {{_, 200, _}, _, _}} = :httpc.request(~c"http://localhost:#{port}/json/version")
   end
 
   describe "connecting to Chrome in Zenika/alpine-chrome container" do

@@ -28,7 +28,6 @@ defmodule ChromicPDF.Supervisor do
 
   import ChromicPDF.Utils, only: [find_supervisor_child: 2, find_supervisor_child!: 2]
   alias ChromicPDF.{Browser, GhostscriptPool}
-  alias ChromicPDF.Connection.RemoteChrome
 
   @type services :: %{
           browser: pid(),
@@ -39,7 +38,7 @@ defmodule ChromicPDF.Supervisor do
   def child_spec(config) do
     %{
       id: Keyword.fetch!(config, :name),
-      start: {__MODULE__, :start_link, [RemoteChrome.wrap(config)]},
+      start: {__MODULE__, :start_link, [config]},
       type: :supervisor
     }
   end
@@ -47,7 +46,10 @@ defmodule ChromicPDF.Supervisor do
   @doc false
   @spec start_link([ChromicPDF.global_option()]) :: Supervisor.on_start()
   def start_link(config) do
-    config = RemoteChrome.normalize(config)
+    if Keyword.has_key?(config, :chrome_address) do
+      IO.warn("[ChromicPDF] :chrome_address is deprecated; use :remote_chrome instead")
+    end
+
     name = Keyword.fetch!(config, :name)
 
     children = [
@@ -137,7 +139,6 @@ defmodule ChromicPDF.Supervisor do
     quote do
       import ChromicPDF.Supervisor, only: [with_services: 2]
       alias ChromicPDF.API
-      alias ChromicPDF.Connection.RemoteChrome
 
       @type url :: binary()
       @type path :: binary()
@@ -273,7 +274,7 @@ defmodule ChromicPDF.Supervisor do
 
         %{
           id: id,
-          start: {__MODULE__, :start_link, [RemoteChrome.wrap(config)]},
+          start: {__MODULE__, :start_link, [config]},
           type: :supervisor
         }
       end

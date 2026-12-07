@@ -347,7 +347,7 @@ defmodule ChromicPDF do
       end
 
   Use `wss://` over a network and keep credential-bearing URLs out of source code and
-  logs. By default, `wss://` connections via `:remote_chrome` verify the server using the
+  logs (including inspected application/supervisor configuration). By default, `wss://` connections via `:remote_chrome` verify the server using the
   system trust store (Erlang/OTP 25 or newer). The optional `:opts` key passes WebSockex
   options to the connection, e.g. a deployment-specific trust store. A loopback Chrome
   can also be reached with a `ws://` URL. When ChromicPDF shuts down, the remote browser

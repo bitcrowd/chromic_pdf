@@ -2,9 +2,7 @@
 
 defmodule ChromicPDF.Connection.InetTest do
   use ExUnit.Case, async: true
-  import ExUnit.CaptureLog
   alias ChromicPDF.Connection
-  alias ChromicPDF.Connection.RemoteChrome
 
   test "direct URLs preserve the WebSocket path and query without HTTP discovery" do
     {:ok, listener} =
@@ -66,35 +64,9 @@ defmodule ChromicPDF.Connection.InetTest do
     Task.await(server)
   end
 
-  test "deprecated address tuple is normalized once and warns" do
-    assert capture_log(fn ->
-             assert [
-                      remote_chrome: %RemoteChrome{url: {"localhost", 9222}, legacy: true}
-                    ] = RemoteChrome.normalize(chrome_address: {"localhost", 9222})
-           end) =~ ":chrome_address is deprecated"
-  end
-
-  test "startup reports do not include the configured WebSocket URL" do
-    token = "sensitive-fixture-token"
-    address = "https://example.test/devtools/browser/test?token=" <> token
-
-    child =
-      ChromicPDF.child_spec(
-        remote_chrome: %{url: address, opts: [extra_headers: [{"Authorization", token}]]}
-      )
-
-    refute inspect(child) =~ token
-
-    log =
-      capture_log(fn ->
-        Process.flag(:trap_exit, true)
-        assert {:error, reason} = ChromicPDF.start_link(remote_chrome: %{url: address})
-
-        message = inspect(reason)
-        assert message =~ "failed to connect using the configured Chrome WebSocket URL"
-        refute message =~ token
-      end)
-
-    refute log =~ token
+  test "legacy address stays in the child specification" do
+    address = {"localhost", 9222}
+    child = ChromicPDF.child_spec(chrome_address: address)
+    assert {ChromicPDF, :start_link, [[chrome_address: ^address]]} = child.start
   end
 end
