@@ -59,6 +59,7 @@ if Code.ensure_loaded?(Plug) and Code.ensure_loaded?(Plug.Crypto) do
     @salt :crypto.strong_rand_bytes(8)
 
     @cookie "chromic_pdf_cookie"
+    @cookie_prefix "v2."
 
     @doc false
     @spec start_agent_and_get_cookie(keyword) :: map
@@ -79,12 +80,10 @@ if Code.ensure_loaded?(Plug) and Code.ensure_loaded?(Plug.Crypto) do
       :erlang.term_to_binary({pid, ref})
     end
 
+    # The cookie value is the signed token prefixed with a version tag. `Plug.Crypto.sign/3`
+    # already produces a URL-safe string, so no further (unsigned) wrapping is necessary.
     defp sign_and_encode(token) do
-      signed = Crypto.sign(@secret_key_base, @salt, token)
-
-      {:v1, signed}
-      |> :erlang.term_to_binary()
-      |> Base.url_encode64()
+      @cookie_prefix <> Crypto.sign(@secret_key_base, @salt, token)
     end
 
     @impl Plug
@@ -110,22 +109,21 @@ if Code.ensure_loaded?(Plug) and Code.ensure_loaded?(Plug.Crypto) do
       end
     end
 
-    defp decode_and_verify(encoded) do
-      with {:ok, binary} <- Base.url_decode64(encoded),
-           {:ok, term} <- safe_binary_to_term(binary),
-           {:v1, signed} <- term,
-           {:ok, token} <- Crypto.verify(@secret_key_base, @salt, signed, max_age: @max_age) do
-        token
-      else
+    # The signature is verified before anything from the cookie is decoded into a term.
+    defp decode_and_verify(@cookie_prefix <> signed) do
+      case Crypto.verify(@secret_key_base, @salt, signed, max_age: @max_age) do
+        {:ok, token} when is_binary(token) ->
+          token
+
         _ ->
-          raise InvalidCookieError, "cookie was invalid or contained invalid or expired signature"
+          raise_invalid_cookie()
       end
     end
 
-    defp safe_binary_to_term(binary) do
-      {:ok, Crypto.non_executable_binary_to_term(binary, [:safe])}
-    rescue
-      ArgumentError -> :error
+    defp decode_and_verify(_cookie), do: raise_invalid_cookie()
+
+    defp raise_invalid_cookie do
+      raise InvalidCookieError, "cookie was invalid or contained invalid or expired signature"
     end
 
     defp fetch_from_agent(token) do

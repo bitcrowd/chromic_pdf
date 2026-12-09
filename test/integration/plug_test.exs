@@ -61,5 +61,59 @@ defmodule ChromicPDF.PlugTest do
         ChromicPDF.Plug.call(conn, [])
       end
     end
+
+    defp conn_with_cookie(port, value) do
+      conn(:get, "http://localhost:#{port}/with_plug")
+      |> put_req_header("cookie", "chromic_pdf_cookie=#{value}")
+    end
+
+    defp assert_forbidden(port, value) do
+      assert_raise ChromicPDF.Plug.InvalidCookieError, fn ->
+        ChromicPDF.Plug.call(conn_with_cookie(port, value), [])
+      end
+
+      assert Plug.Exception.status(%ChromicPDF.Plug.InvalidCookieError{}) == 403
+    end
+
+    test "legacy unsigned v1 wrapper cookies are rejected before decoding", %{port: port} do
+      # Old format: base64 of an unsigned external term wrapping the signed token.
+      crafted =
+        {:v1, "not-a-signature"}
+        |> :erlang.term_to_binary()
+        |> Base.url_encode64()
+
+      assert_forbidden(port, crafted)
+
+      # Arbitrary (potentially malicious) external terms are never decoded.
+      crafted =
+        {:v1, fn -> :boom end}
+        |> :erlang.term_to_binary()
+        |> Base.url_encode64()
+
+      assert_forbidden(port, crafted)
+    end
+
+    test "v2 cookies with forged or foreign signatures are rejected", %{port: port} do
+      token = :erlang.term_to_binary({self(), make_ref()})
+
+      forged = Plug.Crypto.sign(:crypto.strong_rand_bytes(32), "salt", token)
+
+      assert_forbidden(port, "v2." <> forged)
+      assert_forbidden(port, "v2.garbage")
+      assert_forbidden(port, "v2.")
+      assert_forbidden(port, forged)
+    end
+
+    test "server-minted cookies are accepted", %{port: port} do
+      %{name: "chromic_pdf_cookie", value: "v2." <> _ = value} =
+        ChromicPDF.Plug.start_agent_and_get_cookie(
+          forward: fn conn -> Plug.Conn.send_resp(conn, 200, "HELLO") end
+        )
+
+      conn = ChromicPDF.Plug.call(conn_with_cookie(port, value), [])
+
+      assert conn.status == 200
+      assert conn.resp_body == "HELLO"
+    end
   end
 end

@@ -9,6 +9,12 @@
 - Remote Chrome instances remain running when ChromicPDF shuts down.
 - Require Elixir 1.14 and Erlang/OTP 25 for the new TLS defaults.
 
+### Security
+
+- `ChromicPDF.Plug` no longer decodes an unsigned term from the cookie before verifying its signature.
+  The cookie is now `"v2." <> Plug.Crypto.sign(...)` and is verified before anything is decoded.
+  Cookies in the old `v1` format are rejected.
+
 ### Deprecated
 
 - Replace `:chrome_address` with `:remote_chrome`.
