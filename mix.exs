@@ -4,7 +4,7 @@ defmodule ChromicPdf.MixProject do
   use Mix.Project
 
   @source_url "https://github.com/bitcrowd/chromic_pdf"
-  @version "1.17.2"
+  @version "1.18.0"
 
   def project do
     [
